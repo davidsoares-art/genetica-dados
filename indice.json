@@ -1,16 +1,16 @@
 {
  "formato": 1,
- "versao": "2026-12-28T04:22:29Z",
- "sha256": "4f7858f1b2069d5658609b8a00ec22021b4c5a74b6afa15e335ee22b1669eef0",
+ "versao": "2026-12-28T04:38:44Z",
+ "sha256": "2bf3bbb8ae1588bc81a2c76049ba8f1bceff29ad279f9a698d8e6e360cf4abc1",
  "contagens": {
   "condicoes": 415,
-  "associacoes": 6012,
-  "snps": 4975,
+  "associacoes": 6180,
+  "snps": 5080,
   "snpsPontuacoes": 42728,
-  "snpsTotal": 47057,
-  "genes": 3837,
+  "snpsTotal": 47154,
+  "genes": 3902,
   "mecanismos": 106,
-  "estudos": 343,
+  "estudos": 344,
   "pontuacoes": 17,
   "correlacoes": 33,
   "vizinhos": 722
