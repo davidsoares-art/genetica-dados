@@ -1,10 +1,10 @@
 {
  "formato": 1,
- "versao": "2026-12-28T16:58:14Z",
- "sha256": "268522bc36ebade3b77088b6d3eab4b87db6a7c9b1e44a9f2169f866b20bbf95",
+ "versao": "2026-12-28T18:22:37Z",
+ "sha256": "2e926f8308e6a0ba506f4bd0568b9671ce70e34676b0714a2d892d530b5a027a",
  "contagens": {
-  "condicoes": 415,
-  "associacoes": 6156,
+  "condicoes": 414,
+  "associacoes": 6136,
   "snps": 5060,
   "snpsPontuacoes": 42728,
   "snpsTotal": 47134,
