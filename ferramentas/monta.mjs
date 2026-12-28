@@ -1,6 +1,6 @@
 /* Transforma as linhas das bases no pacote de dados que a app usa (dados.json).
    Todo o texto é escapado aqui (T), porque a app o põe diretamente no HTML.
-   `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix }, cada linha com os nomes dos campos da base e o `url` da página.
+   `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix, mexe }, cada linha com os nomes dos campos da base e o `url` da página.
    `pesos`: { PGS000000: texto do ficheiro de pesos }. `antes`: o pacote anterior, para saber o par de letras das variantes com três ou mais.
    `variacao`: { código: [PMID, desvio-padrão da característica, 'sd' se os efeitos afinal estão em desvios-padrão] }, só vale enquanto o estudo da ficha for esse.
    `ligacao`: { PGS000000: por quanto se multiplica o desvio-padrão da soma }, medido em 503 europeus dos 1000 Genomes: variantes vizinhas herdam-se juntas, e somá-las como independentes exagerava a distância à média.
@@ -69,6 +69,28 @@ const pessoasDe = t =>
     .map(n => +n.replace(/\D/g, ''))
     .filter(n => n > 99)
     .reduce((a, b) => a + b, 0);
+
+/* O que mexe em cada gene e condição, em códigos curtos porque são milhares de linhas. A app tem as palavras. */
+const TIPO = { Suplemento: 'S', Tópico: 'T', Terapia: 'R', Medicamento: 'M', Outra: 'O' },
+  FASE = { Aprovado: 'A', 'Fase III': '3', 'Fase II': '2', 'Fase I': '1', 'Pré-clínico': 'P', 'Só em células': 'C', 'Ensaio sem fase': 'E', 'Sem fase indicada': '' },
+  RESULTADO = {
+    Funcionou: 'sim',
+    'Não funcionou': 'nao',
+    'Em curso': 'curso',
+    Parado: 'parou',
+    'Sem resultado publicado': 'sem',
+    'Aprovado noutra doença': 'outra',
+    'Efeito confirmado (faz mal)': 'mal',
+    'Resultado incerto': 'incerto',
+    'Só associação observada': 'assoc',
+  },
+  SENTIDO = { Inibe: '-', Ativa: '+', 'Pode ajudar': 'a', 'Pode agravar': 'p', Outro: 'o', 'Não se sabe': '?' },
+  GRAU = { Forte: 'F', Moderada: 'M', Fraca: 'f', 'Muito fraca': 'mf' };
+/* nestas linhas "estudo antigo" fala da idade do estudo citado, e não do estudo de ninguém */
+const TM = x => {
+  const t = String(x ?? '').trim();
+  return /\bDavid\b|tellmeGen|SelfDecode/i.test(t) ? '' : esc(t);
+};
 
 /* tabelas cujo ficheiro de pesos já vem com o sinal trocado */
 const JA_INVERTIDAS = ['PGS002582'];
@@ -378,6 +400,49 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
     NCO.push([a, b, vt, pm]);
     NCF[pm] = [PMT[pm] || '', T(x['Nota'])];
   }
+  /* S: [[substância, tipo]]. G: gene -> [[substância, fase, sentido, avisos, ChEMBL]], medicamentos com esse alvo e a fase mais alta em qualquer doença.
+     C: condição -> [[substância, fase, resultado, sentido, avisos, grau, PMID ou ChEMBL, porquê, resumo, notas]]. Avisos: 1 segurança grave, 2 retirado do mercado, 3 os dois.
+     As ligações às listas de suplementos, tópicos e tratamentos de quem escreve as bases nunca se leem. */
+  const MX = { S: [], G: {}, C: {} },
+    iS = {},
+    PQ = [];
+  let nMexe = 0;
+  const vistos = new Set(),
+    porNome = Object.fromEntries(Object.entries(NC).map(([c, o]) => [o.n, c]));
+  for (const x of d.mexe || []) {
+    const nm = TM(x['Substância']),
+      tipo = TIPO[x['Tipo']] || 'O',
+      /* há genes com duas linhas na base, e fichas repetidas que se juntaram: nesse caso vale o nome */
+      c = co[hexa(lst(x['Condição'])[0] || '')] || porNome[TM(x['Nome da condição'])],
+      g = ge[hexa(lst(x['Gene'])[0] || '')] || (Object.hasOwn(G, TM(x['Gene ou via'])) ? TM(x['Gene ou via']) : ''),
+      fase = FASE[x['Fase']],
+      res = RESULTADO[x['Resultado']],
+      sent = SENTIDO[x['Sentido']],
+      id = String(x['Link'] || '').match(/^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,9})|platform\.opentargets\.org\/drug\/(CHEMBL\d+))\/?$/),
+      avisos = lst(x['Avisos']),
+      av = (avisos.includes('Aviso de segurança grave') ? 1 : 0) + (avisos.includes('Retirado do mercado') ? 2 : 0);
+    const falta = !nm ? 'falta a substância' : !c && !g ? 'falta o gene ou a condição, ou está retirado' : fase == null || !res || !sent ? 'a fase, o resultado ou o sentido não são dos conhecidos' : !id ? 'falta o link do estudo ou do registo' : '';
+    if (falta) {
+      fora.push([TM(x['Ligação']) || '(sem nome)', falta]);
+      continue;
+    }
+    const ref = id[1] ? +id[1] : id[2],
+      chave = [nm, tipo, g || '', c || '', ref].join('|');
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const s = (iS[tipo + nm] ??= MX.S.push([nm, tipo]) - 1);
+    nMexe++;
+    if (g) (MX.G[g] ??= []).push([s, fase, sent, av, ref]);
+    else {
+      const pq = lst(x['Porquê este grau']).map(p => {
+        const t = TM(p);
+        if (!PQ.includes(t)) PQ.push(t);
+        return PQ.indexOf(t);
+      });
+      (MX.C[c] ??= []).push([s, fase, res, sent, av, GRAU[x['Evidência']] || 'mf', ref, pq, TM(x['Resumo']), /: undefined$/.test(x['Notas']) ? '' : TM(x['Notas'])]);
+    }
+  }
+  MX.PQ = PQ;
   const EV = {};
   for (const f of Object.values(fo)) {
     if (!f.pm) continue;
@@ -401,6 +466,7 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       pontuacoes: Object.keys(NPG).length,
       correlacoes: NCO.length,
       vizinhos: Object.keys(NVZ).length,
+      ...(nMexe && { mexe: nMexe, mexeSubstancias: MX.S.length }),
     },
     C: NC,
     A: NA,
@@ -417,6 +483,7 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
     CORF: NCF,
     EVF: EV,
     PGS: NPG,
+    ...(nMexe && { MX }),
   };
   return { pacote, porCompletar: fora, ligacoes: pares(NA) + pares(NF) };
 }

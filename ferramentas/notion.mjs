@@ -11,6 +11,7 @@ export const BASES = {
   cor: '443722ef-7a18-810a-a3f3-000b65336076',
   viz: '443722ef-7a18-8179-abfc-000b675e23b6',
   eix: '443722ef-7a18-8177-93e7-000b79c62d42',
+  mexe: '444722ef-7a18-8184-848d-000b21716655',
 };
 const espera = ms => new Promise(r => setTimeout(r, ms));
 

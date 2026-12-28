@@ -28,6 +28,16 @@ test('monta: textos escapados, linhas retiradas fora, sinal dos pesos', () => {
   assert.deepEqual(p.EVF[123456].slice(0, 3), ['GWAS', 15500, 1]);
   assert.equal(p.C.ferro.mec, 'Uma frase.');
 });
+test('o que mexe: genes e condições à parte, sem as listas de quem escreve, e o que não se percebe fica de fora', () => {
+  const l = o => ({ Alvo: 'Condição', 'Substância': 'Zinco', Tipo: 'Suplemento', Fase: 'Fase II', Resultado: 'Funcionou', Sentido: 'Pode ajudar', 'Evidência': 'Fraca', Avisos: [], 'Porquê este grau': ['Pequena amostra'], Resumo: 'Subiu <2>. Estudo antigo e pequeno.', Notas: '', Link: 'https://pubmed.ncbi.nlm.nih.gov/123456/', 'Condição': [P(3)], Suplemento: [P(99)], url: P(20), ...o });
+  const g = { Alvo: 'Gene', 'Condição': [], 'Substância': 'Remedix', Tipo: 'Medicamento', Fase: 'Aprovado', Resultado: 'Aprovado noutra doença', Sentido: 'Inibe', Avisos: ['Retirado do mercado'], Link: 'https://platform.opentargets.org/drug/CHEMBL25' };
+  const p = faz({ ...base(), mexe: [l(), l(), l({ ...g, Gene: [P(2)] }), l({ ...g, 'Substância': 'Outro', Gene: [P(98)], 'Gene ou via': 'ABC1' }), l({ Fase: 'Fase IX' }), l({ Link: 'javascript:1' }), l({ Estado: 'Retirado', Link: 'https://pubmed.ncbi.nlm.nih.gov/9999/' })] });
+  assert.deepEqual(p.MX.C, { ferro: [[0, '2', 'sim', 'a', 0, 'f', 123456, [0], 'Subiu &#60;2&#62;. Estudo antigo e pequeno.', '']] });
+  assert.deepEqual(p.MX.G, { ABC1: [[1, 'A', '-', 2, 'CHEMBL25'], [2, 'A', '-', 2, 'CHEMBL25']] });
+  assert.equal(p.contagens.mexe, 3);
+  assert.ok(!JSON.stringify(p.MX).includes(P(99)));
+  assert.equal(faz(base()).MX, undefined);
+});
 test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio', async () => {
   /* 10 000 pessoas, frequência 0,5, característica com desvio-padrão 4: um efeito de 0,4 dá z perto de 7,1 e p perto de 1e-12 */
   const L = [['rs1', 'A', 'G', 0.5, 0.4], ['rs2', 'A', 'G', 0.5, -0.4]], a = rs => ({ acc: 'x', rs, b: 0.4, m: 1.6, e: -12 });
