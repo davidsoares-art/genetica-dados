@@ -41,6 +41,11 @@ test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio
   const p = monta(base(), { pesos: { PGS000001: tsv }, variacao: { ferro: [123456, 4, 'sd'] } }).pacote;
   assert.deepEqual([p.C.ferro.k, p.C.ferro.u, p.C.ferro.dp, p.A.ferro[0][4]], ['sd', '', undefined, 0.5]);
 });
+test('pontuação: leva a correção das variantes vizinhas só quando foi medida', () => {
+  const dr = ligacao => monta(base(), { pesos: { PGS000001: tsv }, ligacao }).pacote.PGS.uma.dr;
+  assert.equal(dr({ PGS000001: 2.5 }), 2.5);
+  assert.equal(dr({}), undefined);
+});
 test('uma pontuação sem tabela de pesos trava a publicação', () => assert.throws(() => monta(base(), {}), /tabela de pesos/));
 test('frases sobre o caso de uma pessoa não saem', () => {
   assert.equal(limpa('Conta pouco (vem do teu estudo antigo). O teu painel diz AA. Fica assim.'), 'Conta pouco. Fica assim.');

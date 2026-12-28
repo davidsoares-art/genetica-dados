@@ -3,6 +3,7 @@
    `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix }, cada linha com os nomes dos campos da base e o `url` da página.
    `pesos`: { PGS000000: texto do ficheiro de pesos }. `antes`: o pacote anterior, para saber o par de letras das variantes com três ou mais.
    `variacao`: { código: [PMID, desvio-padrão da característica, 'sd' se os efeitos afinal estão em desvios-padrão] }, só vale enquanto o estudo da ficha for esse.
+   `ligacao`: { PGS000000: por quanto se multiplica o desvio-padrão da soma }, medido em 503 europeus dos 1000 Genomes: variantes vizinhas herdam-se juntas, e somá-las como independentes exagerava a distância à média.
    `evidencia`: o que já se conferiu à mão sobre cada estudo, por PMID. */
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 /* Este endereço é público: uma frase que fale do caso de uma pessoa não pode sair das bases. */
@@ -72,7 +73,7 @@ const pessoasDe = t =>
 /* tabelas cujo ficheiro de pesos já vem com o sinal trocado */
 const JA_INVERTIDAS = ['PGS002582'];
 
-export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = {} } = {}) {
+export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = {}, ligacao = {} } = {}) {
   /* uma linha retirada na base é como se não existisse */
   d = Object.fromEntries(Object.entries(d).map(([k, l]) => [k, l.filter(x => x['Estado'] !== 'Retirado')]));
   const fo = {},
@@ -272,6 +273,7 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       nv: nr(x['Variantes publicadas']) || 0,
       usa: nr(x['Variantes na app']) || 0,
       pw: nr(x['Peso na app']) || 0,
+      ...(ligacao[pg] && { dr: ligacao[pg] }),
     };
     const L = lePgs(pesos[pg] || '');
     if (L.length < 50) throw new Error(`A pontuação ${pg} (${x['Pontuação']}) não tem uma tabela de pesos que se consiga ler.`);
