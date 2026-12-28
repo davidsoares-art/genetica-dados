@@ -6,6 +6,7 @@ O que os estudos publicados dizem sobre variantes genéticas, no formato que a a
 - `ferramentas/publica.mjs`: lê as bases onde os dados são escritos e faz os dois ficheiros. Só lê, nunca escreve nas bases.
 - Todos os dias, o GitHub Actions volta a fazer o pacote e publica-o se algo mudou. Precisa do segredo `NOTION_TOKEN`, uma chave só de leitura. Se uma base vier vazia, se faltar uma tabela de pesos ou se alguma contagem descer mais de 10%, não publica nada.
 - `ferramentas/evidencia.json`: tipo e tamanho de estudos conferidos à mão, por PMID.
+- `ferramentas/variacao.json`: quanto varia cada característica entre pessoas, estimado dos valores de p e do tamanho dos estudos com `ferramentas/variacao.mjs`, que explica a conta. Serve para dizer que parte das diferenças os SNPs explicam. Volta a correr-se à mão quando uma ficha muda de estudo.
 
 Os textos são resumos feitos com ajuda de IA a partir dos estudos e não foram revistos por um profissional. São tendências estatísticas, não diagnósticos.
 

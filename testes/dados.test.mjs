@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { limpa, monta, recusa } from '../ferramentas/monta.mjs';
+import { estima, pessoas } from '../ferramentas/variacao.mjs';
 
 const P = n => String(n).padStart(32, '0'), tsv = Array.from({ length: 60 }, (_, i) => `rs${i + 1}\tA\tG\t0.${10 + i}\t0.4`).join('\n');
 const base = () => ({
@@ -26,6 +27,19 @@ test('monta: textos escapados, linhas retiradas fora, sinal dos pesos', () => {
   assert.equal(p.PGS.uma.v.split(';')[0], '1 A G -0.1 0.4');
   assert.deepEqual(p.EVF[123456].slice(0, 3), ['GWAS', 15500, 1]);
   assert.equal(p.C.ferro.mec, 'Uma frase.');
+});
+test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio', async () => {
+  /* 10 000 pessoas, frequência 0,5, característica com desvio-padrão 4: um efeito de 0,4 dá z perto de 7,1 e p perto de 1e-12 */
+  const L = [['rs1', 'A', 'G', 0.5, 0.4], ['rs2', 'A', 'G', 0.5, -0.4]], a = rs => ({ acc: 'x', rs, b: 0.4, m: 1.6, e: -12 });
+  const dp = await estima(L, [a('rs1'), a('rs2'), { ...a('rs1'), acc: 'outra', b: 9 }], async () => 10_000);
+  assert.ok(Math.abs(dp - 4) < 0.15, String(dp));
+  assert.equal(await estima(L, [], async () => 10_000), null);
+  assert.equal(pessoas('8,000 European ancestry men, 2,500 women'), 10_500);
+  const m = v => monta(base(), { pesos: { PGS000001: tsv }, variacao: v }).pacote.C.ferro.dp;
+  assert.equal(m({ ferro: [123456, 2.5] }), 2.5);
+  assert.equal(m({ ferro: [999, 2.5] }), undefined);
+  const p = monta(base(), { pesos: { PGS000001: tsv }, variacao: { ferro: [123456, 4, 'sd'] } }).pacote;
+  assert.deepEqual([p.C.ferro.k, p.C.ferro.u, p.C.ferro.dp, p.A.ferro[0][4]], ['sd', '', undefined, 0.5]);
 });
 test('uma pontuação sem tabela de pesos trava a publicação', () => assert.throws(() => monta(base(), {}), /tabela de pesos/));
 test('frases sobre o caso de uma pessoa não saem', () => {

@@ -9,7 +9,7 @@ import { leBases } from './notion.mjs';
 const le = f => JSON.parse(readFileSync(f, 'utf8'));
 const { linhas, pesos } = process.argv[2] ? le(process.argv[2]) : await leBases(process.env.NOTION_TOKEN);
 const antes = existsSync('dados.json') ? le('dados.json') : null;
-const { pacote, porCompletar } = monta(linhas, { pesos, antes, evidencia: le(new URL('evidencia.json', import.meta.url)) });
+const { pacote, porCompletar } = monta(linhas, { pesos, antes, evidencia: le(new URL('evidencia.json', import.meta.url)), variacao: le(new URL('variacao.json', import.meta.url)) });
 
 const porque = recusa(pacote, antes);
 if (porque && process.env.ACEITA_MENOS !== 'sim') throw new Error(porque);

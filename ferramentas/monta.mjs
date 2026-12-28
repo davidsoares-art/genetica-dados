@@ -2,6 +2,7 @@
    Todo o texto é escapado aqui (T), porque a app o põe diretamente no HTML.
    `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix }, cada linha com os nomes dos campos da base e o `url` da página.
    `pesos`: { PGS000000: texto do ficheiro de pesos }. `antes`: o pacote anterior, para saber o par de letras das variantes com três ou mais.
+   `variacao`: { código: [PMID, desvio-padrão da característica, 'sd' se os efeitos afinal estão em desvios-padrão] }, só vale enquanto o estudo da ficha for esse.
    `evidencia`: o que já se conferiu à mão sobre cada estudo, por PMID. */
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 /* Este endereço é público: uma frase que fale do caso de uma pessoa não pode sair das bases. */
@@ -71,7 +72,7 @@ const pessoasDe = t =>
 /* tabelas cujo ficheiro de pesos já vem com o sinal trocado */
 const JA_INVERTIDAS = ['PGS002582'];
 
-export function monta(d, { pesos = {}, antes = null, evidencia = {} } = {}) {
+export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = {} } = {}) {
   /* uma linha retirada na base é como se não existisse */
   d = Object.fromEntries(Object.entries(d).map(([k, l]) => [k, l.filter(x => x['Estado'] !== 'Retirado')]));
   const fo = {},
@@ -87,7 +88,8 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {} } = {}) {
   const NCO = [],
     NCF = {},
     NVZ = {},
-    NEX = {};
+    NEX = {},
+    EMSD = {};
   for (const x of d.fontes)
     fo[hexa(x.url)] = {
       t: T(x['Estudo']),
@@ -151,6 +153,14 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {} } = {}) {
     };
     if (!NC[c].cat.length) NC[c].cat = ['Sem categoria'];
     if (f?.pm) NFT[c] = [f.t, f.pm, f.ano];
+    if (f?.pm && variacao[c]?.[0] === f.pm) {
+      const [, dp, escala] = variacao[c];
+      /* 'sd': a ficha diz uma unidade, mas os efeitos do estudo estão em desvios-padrão. Passam-se para lá, até a base ser corrigida. */
+      if (escala === 'sd' && (NC[c].k !== 'sd' || dp > 1.5 || dp < 0.6)) {
+        EMSD[c] = dp;
+        Object.assign(NC[c], { u: '', pu: '', ps: 0 });
+      } else if (escala !== 'sd') NC[c].dp = dp;
+    }
     NA[c] = [];
     NF[c] = [];
   }
@@ -228,6 +238,14 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {} } = {}) {
     if (j < 0) NA[c].push(r);
     else if (NFT[c] && r[7]?.[1] == NFT[c][1] && NA[c][j][7]?.[1] != NFT[c][1]) NF[c].push(NA[c].splice(j, 1, r)[0]);
     else NF[c].push(r);
+  }
+  for (const c in EMSD) {
+    NC[c].k = 'sd';
+    NC[c].aten = NC[c].aten.replace(
+      /O estudo dá o efeito em (?:mmol|g)\/L; .*?(?:boletins|= 100 mg\/dL\))\./,
+      'O catálogo dá o efeito em unidades, mas as contas do próprio estudo mostram que está em desvios-padrão (DP), e é assim que aparece aqui.',
+    );
+    for (const r of [...NA[c], ...NF[c]]) for (const i of [4, 6]) if (r[i] != null) r[i] = +(r[i] / EMSD[c]).toPrecision(4);
   }
   if (!Object.values(NA).some(l => l.length)) throw new Error('As bases vieram sem associações que se possam usar.');
   // Pontuações poligénicas: os pesos de cada variante vêm do ficheiro junto à linha
