@@ -1,0 +1,41 @@
+name: Dados
+on:
+  push:
+    paths-ignore: ['dados.json', 'indice.json']
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      aceita_menos:
+        description: Publicar mesmo que haja muito menos linhas do que antes
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: dados
+jobs:
+  publica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm test
+      - if: env.NOTION_TOKEN == ''
+        run: echo "::notice::Falta o segredo NOTION_TOKEN, por isso os dados ficam como estão."
+      - if: env.NOTION_TOKEN != '' && github.event_name != 'push'
+        env:
+          ACEITA_MENOS: ${{ inputs.aceita_menos && 'sim' || '' }}
+        run: npm run publica && npm test
+      - if: env.NOTION_TOKEN != '' && github.event_name != 'push'
+        run: |
+          git diff --quiet -- dados.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add dados.json indice.json
+          git commit -m "Dados de $(date -u +%F)"
+          git push

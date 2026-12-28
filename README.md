@@ -1,0 +1,13 @@
+# Dados da app Genética
+
+O que os estudos publicados dizem sobre variantes genéticas, no formato que a app Genética lê. **Não há aqui dados de nenhuma pessoa**: nem genótipos, nem análises, nem ficheiros de testes.
+
+- `dados.json`: o pacote. `indice.json`: a versão, o resumo SHA-256 e as contagens. A app compara a versão com a que tem e descarrega o pacote se houver um mais novo.
+- `ferramentas/publica.mjs`: lê as bases onde os dados são escritos e faz os dois ficheiros. Só lê, nunca escreve nas bases.
+- Todos os dias, o GitHub Actions volta a fazer o pacote e publica-o se algo mudou. Precisa do segredo `NOTION_TOKEN`, uma chave só de leitura. Se uma base vier vazia, se faltar uma tabela de pesos ou se alguma contagem descer mais de 10%, não publica nada.
+- `ferramentas/evidencia.json`: tipo e tamanho de estudos conferidos à mão, por PMID.
+
+Os textos são resumos feitos com ajuda de IA a partir dos estudos e não foram revistos por um profissional. São tendências estatísticas, não diagnósticos.
+
+## Fontes
+Estudos citados pelo PMID em cada ficha. Associações do [GWAS Catalog](https://www.ebi.ac.uk/gwas/), pesos das pontuações do [PGS Catalog](https://www.pgscatalog.org/) (EMBL-EBI, identificador em cada pontuação), frequências dos [1000 Genomes](https://www.internationalgenome.org/) e farmacogenética do [ClinPGx](https://www.clinpgx.org/). Cada fonte mantém as suas condições de uso.

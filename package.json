@@ -1,0 +1,7 @@
+{
+  "name": "genetica-dados",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test testes/*.test.mjs", "publica": "node ferramentas/publica.mjs" },
+  "engines": { "node": ">=22" }
+}
