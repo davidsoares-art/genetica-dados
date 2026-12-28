@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { limpa, monta, recusa } from '../ferramentas/monta.mjs';
+import { BASES } from '../ferramentas/notion.mjs';
 import { estima, pessoas } from '../ferramentas/variacao.mjs';
 
 const P = n => String(n).padStart(32, '0'), tsv = Array.from({ length: 60 }, (_, i) => `rs${i + 1}\tA\tG\t0.${10 + i}\t0.4`).join('\n');
@@ -95,4 +96,9 @@ test('o que está publicado: completo e sem nada de pessoal', async () => {
   assert.equal(p.versao, i.versao);
   assert.doesNotMatch(t, /notion|página antiga|teu estudo|teu painel|tellmeGen|SelfDecode|\bDavid\b/i);
   assert.ok(Object.keys(p.C).length > 400);
+});
+
+test('só se leem as bases de conhecimento: as pessoais, que estão na mesma página, nunca', () => {
+  assert.deepEqual(Object.keys(BASES).sort(), ['assoc', 'cond', 'cor', 'eix', 'fontes', 'genes', 'mec', 'mexe', 'pont', 'snps', 'viz']);
+  for (const id of Object.values(BASES)) assert.ok(!['444722ef7a188152bd84000b95f705da', '443722ef7a1881c29d7c000b0481073a'].includes(id.replace(/-/g, '')));
 });
