@@ -1,7 +1,7 @@
 {
  "formato": 1,
- "versao": "2026-12-29T14:18:41Z",
- "sha256": "46de1a0c059f0bedb99f786eaf30928c24689b42d9b6f006d583d405b1e659dd",
+ "versao": "2026-12-29T22:27:14Z",
+ "sha256": "6704ef5503d427f2992e57dda0aa4f143d526609bed5641189493616c4544af2",
  "contagens": {
   "condicoes": 414,
   "associacoes": 6136,
@@ -10,7 +10,7 @@
   "snpsTotal": 47134,
   "genes": 3956,
   "mecanismos": 193,
-  "estudos": 357,
+  "estudos": 361,
   "pontuacoes": 17,
   "correlacoes": 33,
   "vizinhos": 722,

@@ -133,3 +133,13 @@ test('só se leem as bases de conhecimento: as pessoais, que estão na mesma pá
   assert.deepEqual(Object.keys(BASES).sort(), ['assoc', 'cond', 'cor', 'eix', 'fontes', 'genes', 'mec', 'mexe', 'pont', 'snps', 'viz']);
   for (const id of Object.values(BASES)) assert.ok(!['444722ef7a188152bd84000b95f705da', '443722ef7a1881c29d7c000b0481073a'].includes(id.replace(/-/g, '')));
 });
+test('só informação: vai a letra e o sentido, nunca o tamanho, e o que não se sabe fica dito', () => {
+  const d = base(), l = (n, s, o) => ({ 'Associação': n, SNP: [P(s)], 'Condição': [P(3)], Fonte: [P(1)], url: P(30 + s), ...o });
+  d.cond.push({ ...d.cond[0], 'Condição': 'Outra', 'Código na app': 'outra', url: P(11) });
+  Object.assign(d.cond[0], { 'Escala do efeito': 'Só informação', Unidade: 'mais ferro / menos ferro' });
+  d.snps.push({ SNP: 'rs79', Genes: [P(2)], Alelos: 'A/C/T', url: P(9) }, { SNP: 'rs80', Genes: [P(2)], Alelos: 'A/C', url: P(10) });
+  d.assoc = [{ ...d.assoc[0], 'Condição': [P(11)] }, l('rs77 · Ferro', 4, { 'Alelo do efeito': 'A', 'Efeito por cópia': -9.2 }), l('rs78 · Ferro', 5), l('rs79 · Ferro · na <urina>', 9, { 'Alelo do efeito': 'T', 'Efeito por cópia': 0.1 }), l('rs80 · Ferro', 10, { 'Alelo do efeito': 'G', 'Efeito por cópia': 1 })];
+  const p = faz(d);
+  assert.deepEqual(p.C.ferro.lb, ['mais ferro', 'menos ferro']);
+  assert.deepEqual(p.FORA.ferro.map(r => [r[0], r[1], r[4], r[8], r[9], r[10]]), [['rs77', 'A', null, 0, -1, undefined], ['rs78', 'C', null, 1, 0, undefined], ['rs79', 'T', null, 0, 1, 'na &#60;urina&#62;'], ['rs80', 'A', null, 1, 0, undefined]]);
+});

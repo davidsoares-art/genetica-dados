@@ -3,6 +3,7 @@ import { agrupa, circunstancia, simples } from './substancias.mjs';
    Todo o texto é escapado aqui (T), porque a app o põe diretamente no HTML.
    `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix, mexe }, cada linha com os nomes dos campos da base e o `url` da página.
    `pesos`: { PGS000000: texto do ficheiro de pesos }. `antes`: o pacote anterior, para saber o par de letras das variantes com três ou mais.
+   Numa condição só de informação, a Unidade traz os dois lados, "mais X / menos X", e o Efeito por cópia só conta pelo sinal.
    `variacao`: { código: [PMID, desvio-padrão da característica, 'sd' se os efeitos afinal estão em desvios-padrão] }, só vale enquanto o estudo da ficha for esse.
    `ligacao`: { PGS000000: por quanto se multiplica o desvio-padrão da soma }, medido em 503 europeus dos 1000 Genomes: variantes vizinhas herdam-se juntas, e somá-las como independentes exagerava a distância à média.
    `evidencia`: o que já se conferiu à mão sobre cada estudo, por PMID. */
@@ -165,7 +166,8 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       k,
       u: k == 'abs' ? T(x['Unidade']) : '',
       ps: k == 'sd' && o ? o : 0,
-      pu: T(x['Unidade']),
+      pu: k == 'inf' ? '' : T(x['Unidade']),
+      ...(k == 'inf' && String(x['Unidade'] || '').split(' / ').length == 2 ? { lb: x['Unidade'].split(' / ').map(T) } : {}),
       ex: m ? m[1] : 'Não indicado',
       exn: m ? m[2] : q,
       N: f?.N || '',
@@ -259,8 +261,11 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
     const ft = fo[hexa(lst(x['Fonte'])[0] || '')],
       r = [s.id, e, o, f, b, NGS[s.id][0][0] || 'sem gene', bm, ft?.pm ? [ft.t, ft.pm] : null];
     if (inf) {
-      const ok = /^[ACGT]$/.test(e) && /^[ACGT]$/.test(o || '');
-      NF[c].push(ok ? r : [s.id, s.al[0] || '', s.al[1] || '', null, null, r[5], null, r[7], 1]);
+      /* Só para mostrar: a letra e para que lado puxa (1 mais, -1 menos, 0 não se sabe). O tamanho não vai, porque em cada estudo está numa escala diferente.
+         Aqui a outra letra não faz falta, e uma terceira parte do nome da associação diz o que a variante mexe, quando muda de linha para linha. */
+      const ok = /^[ACGT]$/.test(e) && s.al.includes(e),
+        nota = T(String(x['Associação'] || '').split(' · ')[2]);
+      NF[c].push([s.id, ok ? e : s.al[0] || '', ok ? o : s.al[1] || '', ok ? f : null, null, r[5], null, r[7], ok ? 0 : 1, ok && NC[c].lb && b ? Math.sign(b) : 0, ...(nota ? [nota] : [])]);
       continue;
     }
     if (x['Fora do padrão'] == '__YES__') {
