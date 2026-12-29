@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { limpa, monta, recusa } from '../ferramentas/monta.mjs';
+import { raiz } from '../ferramentas/nomes.mjs';
 import { estima, pessoas } from '../ferramentas/variacao.mjs';
 
 const P = n => String(n).padStart(32, '0'), tsv = Array.from({ length: 60 }, (_, i) => `rs${i + 1}\tA\tG\t0.${10 + i}\t0.4`).join('\n');
@@ -31,12 +32,23 @@ test('monta: textos escapados, linhas retiradas fora, sinal dos pesos', () => {
 test('o que mexe: genes e condições à parte, sem as listas de quem escreve, e o que não se percebe fica de fora', () => {
   const l = o => ({ Alvo: 'Condição', 'Substância': 'Zinco', Tipo: 'Suplemento', Fase: 'Fase II', Resultado: 'Funcionou', Sentido: 'Pode ajudar', 'Evidência': 'Fraca', Avisos: [], 'Porquê este grau': ['Pequena amostra'], Resumo: 'Subiu <2>. Estudo antigo e pequeno.', Notas: '', Link: 'https://pubmed.ncbi.nlm.nih.gov/123456/', 'Condição': [P(3)], Suplemento: [P(99)], url: P(20), ...o });
   const g = { Alvo: 'Gene', 'Condição': [], 'Substância': 'Remedix', Tipo: 'Medicamento', Fase: 'Aprovado', Resultado: 'Aprovado noutra doença', Sentido: 'Inibe', Avisos: ['Retirado do mercado'], Link: 'https://platform.opentargets.org/drug/CHEMBL25' };
-  const p = faz({ ...base(), mexe: [l(), l(), l({ ...g, Gene: [P(2)] }), l({ ...g, 'Substância': 'Outro', Gene: [P(98)], 'Gene ou via': 'ABC1' }), l({ Fase: 'Fase IX' }), l({ Link: 'javascript:1' }), l({ Estado: 'Retirado', Link: 'https://pubmed.ncbi.nlm.nih.gov/9999/' })] });
-  assert.deepEqual(p.MX.C, { ferro: [[0, '2', 'sim', 'a', 0, 'f', 123456, [0], 'Subiu &#60;2&#62;. Estudo antigo e pequeno.', '']] });
-  assert.deepEqual(p.MX.G, { ABC1: [[1, 'A', '-', 2, 'CHEMBL25'], [2, 'A', '-', 2, 'CHEMBL25']] });
-  assert.equal(p.contagens.mexe, 3);
+  const p = faz({ ...base(), mexe: [l(), l(), l({ ...g, Gene: [P(2)] }), l({ ...g, 'Substância': 'Outro', Gene: [P(98)], 'Gene ou via': 'ABC1' }), l({ Fase: 'Fase IX' }), l({ ...g, Fonte: 'ChEMBL', 'Substância': 'LEVODOPA', Sentido: 'Não se sabe', Link: 'https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL1009/', Gene: [P(2)] }), l({ ...g, Fonte: 'ChEMBL', 'Substância': 'REMEDIX', Sentido: 'Não se sabe', Link: 'https://www.ebi.ac.uk/chembl/compound_report_card/CHEMBL25/', Gene: [P(2)] }), l({ Link: 'javascript:1' }), l({ Estado: 'Retirado', Link: 'https://pubmed.ncbi.nlm.nih.gov/9999/' })] });
+  assert.deepEqual(p.MX.C, { ferro: [[3, '2', 'sim', 'a', 0, 'f', 123456, [0], 'Subiu &#60;2&#62;. Estudo antigo e pequeno.', '']] });
+  assert.deepEqual(p.MX.G, { ABC1: [[0, 'A', '-', 2, 'CHEMBL25'], [1, 'A', '-', 2, 'CHEMBL25']] });
+  /* o que só se mediu em laboratório fica à parte, e só quando o mecanismo não é conhecido */
+  assert.deepEqual(p.MX.B, { ABC1: [[2, 'A', 2, 'CHEMBL1009']] });
+  assert.equal(p.MX.S[2][0], 'Levodopa');
+  assert.equal(p.contagens.mexe, 4);
   assert.ok(!JSON.stringify(p.MX).includes(P(99)));
   assert.equal(faz(base()).MX, undefined);
+});
+test('a mesma substância não aparece duas vezes: sais juntos, e o registo dentro do estudo em português', () => {
+  for (const [a, b] of [['Spironolactone', 'Espironolactona'], ['Metformin hydrochloride', 'Metformina'], ['Ascorbic acid', 'Ácido ascórbico'], ['Cyclosporine', 'Ciclosporina'], ['Biotin', 'Biotina (5 mg por dia)']]) assert.equal(raiz(a), raiz(b), a);
+  for (const [a, b] of [['Zinc sulfate', 'Zinc acetate'], ['Estradiol', 'Estriol'], ['Vitamin D', 'Vitamin E'], ['Prednisone', 'Prednisolone'], ['Calcium carbonate', 'Calcium']]) assert.notEqual(raiz(a), raiz(b), a);
+  const l = (n, f, id, o) => ({ Alvo: 'Condição', 'Substância': n, Tipo: 'Medicamento', Fase: f, Resultado: 'Em curso', Sentido: 'Pode ajudar', 'Evidência': 'Fraca', Link: id, 'Condição': [P(3)], ...o }), ot = 'https://platform.opentargets.org/drug/CHEMBL';
+  const p = faz({ ...base(), mexe: [l('Metformina', 'Ensaio sem fase', 'https://pubmed.ncbi.nlm.nih.gov/123456/'), l('Metformin', 'Fase II', ot + 1), l('Metformin hydrochloride', 'Fase III', ot + 2), l('Sitagliptin phosphate', 'Fase I', ot + 3, { Avisos: ['Aviso de segurança grave'] }), l('Sitagliptin', 'Fase II', ot + 4)] }).MX;
+  assert.deepEqual(p.C.ferro.map(r => [p.S[r[0]][0], r[1], r[4], r[10]]), [['Metformina', 'E', 0, ['3', 'curso', 0, 'CHEMBL2']], ['Sitagliptin', '2', 1, undefined]]);
+  assert.equal(p.S.length, 2);
 });
 test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio', async () => {
   /* 10 000 pessoas, frequência 0,5, característica com desvio-padrão 4: um efeito de 0,4 dá z perto de 7,1 e p perto de 1e-12 */

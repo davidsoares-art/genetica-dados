@@ -1,7 +1,7 @@
 {
  "formato": 1,
- "versao": "2026-12-28T20:52:48Z",
- "sha256": "a7fb1ce8bddb58eeb8f457ece2a48b986b72833e5622191341c650da517ba15d",
+ "versao": "2026-12-29T05:48:17Z",
+ "sha256": "40a686b0871ba39508036f47021c408b77add0da105368089cda5a43b9d1c11c",
  "contagens": {
   "condicoes": 414,
   "associacoes": 6136,
@@ -14,7 +14,7 @@
   "pontuacoes": 17,
   "correlacoes": 33,
   "vizinhos": 722,
-  "mexe": 9691,
-  "mexeSubstancias": 6521
+  "mexe": 24088,
+  "mexeSubstancias": 10387
  }
 }
