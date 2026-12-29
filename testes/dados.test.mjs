@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { limpa, monta, recusa } from '../ferramentas/monta.mjs';
-import { raiz } from '../ferramentas/nomes.mjs';
+import { agrupa } from '../ferramentas/substancias.mjs';
 import { estima, pessoas } from '../ferramentas/variacao.mjs';
 
 const P = n => String(n).padStart(32, '0'), tsv = Array.from({ length: 60 }, (_, i) => `rs${i + 1}\tA\tG\t0.${10 + i}\t0.4`).join('\n');
@@ -43,12 +43,26 @@ test('o que mexe: genes e condições à parte, sem as listas de quem escreve, e
   assert.equal(faz(base()).MX, undefined);
 });
 test('a mesma substância não aparece duas vezes: sais juntos, e o registo dentro do estudo em português', () => {
-  for (const [a, b] of [['Spironolactone', 'Espironolactona'], ['Metformin hydrochloride', 'Metformina'], ['Ascorbic acid', 'Ácido ascórbico'], ['Cyclosporine', 'Ciclosporina'], ['Biotin', 'Biotina (5 mg por dia)']]) assert.equal(raiz(a), raiz(b), a);
-  for (const [a, b] of [['Zinc sulfate', 'Zinc acetate'], ['Estradiol', 'Estriol'], ['Vitamin D', 'Vitamin E'], ['Prednisone', 'Prednisolone'], ['Calcium carbonate', 'Calcium']]) assert.notEqual(raiz(a), raiz(b), a);
+  const pares = [['Spironolactone', 'Espironolactona'], ['Metformin hydrochloride', 'Metformina'], ['Ascorbic acid', 'Vitamina C'], ['Cyclosporine', 'Ciclosporina'], ['Biotin', 'Biotina (5 mg por dia)'], ['Fish oil', 'Ómega-3'], ['Acetylcysteine', 'N-acetilcisteína'], ['Chá verde', 'EGCG'], ['Cálcio', 'Cálcio na gravidez']],
+    outros = [['Estradiol', 'Estriol'], ['Vitamin D', 'Vitamin E'], ['Vitamin C', 'Vitamin K'], ['Prednisone', 'Prednisolone'], ['Sodium chloride', 'Sodium fluoride']],
+    e = agrupa([...pares, ...outros].flat().map(s => ({ s, t: 'Suplemento', pm: true }))), k = s => e(s, 'Suplemento').de.map(d => d.k).join();
+  for (const [a, b] of pares) assert.equal(k(a), k(b), a);
+  for (const [a, b] of outros) assert.notEqual(k(a), k(b), a);
   const l = (n, f, id, o) => ({ Alvo: 'Condição', 'Substância': n, Tipo: 'Medicamento', Fase: f, Resultado: 'Em curso', Sentido: 'Pode ajudar', 'Evidência': 'Fraca', Link: id, 'Condição': [P(3)], ...o }), ot = 'https://platform.opentargets.org/drug/CHEMBL';
   const p = faz({ ...base(), mexe: [l('Metformina', 'Ensaio sem fase', 'https://pubmed.ncbi.nlm.nih.gov/123456/'), l('Metformin', 'Fase II', ot + 1), l('Metformin hydrochloride', 'Fase III', ot + 2), l('Sitagliptin phosphate', 'Fase I', ot + 3, { Avisos: ['Aviso de segurança grave'] }), l('Sitagliptin', 'Fase II', ot + 4)] }).MX;
   assert.deepEqual(p.C.ferro.map(r => [p.S[r[0]][0], r[1], r[4], r[10]]), [['Metformina', 'E', 0, ['3', 'curso', 0, 'CHEMBL2']], ['Sitagliptin', '2', 1, undefined]]);
   assert.equal(p.S.length, 2);
+});
+test('uma mistura aparece em cada componente, com aviso, e vários estudos da mesma substância fazem um cartão', () => {
+  const l = (n, pm, o) => ({ Alvo: 'Condição', 'Substância': n, Tipo: 'Suplemento', Fase: 'Ensaio sem fase', Resultado: 'Funcionou', Sentido: 'Pode ajudar', 'Evidência': 'Fraca', Resumo: 'Texto ' + pm + '.', Link: `https://pubmed.ncbi.nlm.nih.gov/${pm}/`, 'Condição': [P(3)], ...o });
+  const p = faz({ ...base(), mexe: [l('Cálcio com vitamina D', 11111, { 'Evidência': 'Forte' }), l('Cálcio', 22222), l('Cálcio na gravidez <b>', 33333, { 'Evidência': 'Muito fraca' }), l('Calcium', 44444, { Resultado: 'Não funcionou' })] });
+  const L = p.MX.C.ferro.map(r => [p.MX.S[r[0]][0], ...r]);
+  assert.deepEqual(L.map(r => [r[0], r[3], r[7]]), [['Cálcio', 'sim', 22222], ['Vitamina D', 'sim', 11111], ['Cálcio', 'nao', 44444]]);
+  assert.match(L[0][9], /^Texto 22222\.<br><b>Há mais 2 estudos/);
+  assert.match(L[0][10], /Estudado junto com Vitamina D: o resultado é do conjunto.*Texto 11111/);
+  assert.match(L[0][10], /gravidez &#60;b&#62;.*Vale para a gravidez/);
+  assert.match(L[1][9], /Estudado junto com Cálcio/);
+  assert.equal(p.contagens.mexe, 4);
 });
 test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio', async () => {
   /* 10 000 pessoas, frequência 0,5, característica com desvio-padrão 4: um efeito de 0,4 dá z perto de 7,1 e p perto de 1e-12 */

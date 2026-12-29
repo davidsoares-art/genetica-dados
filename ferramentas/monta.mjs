@@ -1,4 +1,4 @@
-import { raiz, semSal } from './nomes.mjs';
+import { agrupa, circunstancia, simples } from './substancias.mjs';
 /* Transforma as linhas das bases no pacote de dados que a app usa (dados.json).
    Todo o texto é escapado aqui (T), porque a app o põe diretamente no HTML.
    `linhas`: { fontes, genes, cond, snps, mec, assoc, pont, cor, viz, eix, mexe }, cada linha com os nomes dos campos da base e o `url` da página.
@@ -73,7 +73,16 @@ const pessoasDe = t =>
 
 /* O que mexe em cada gene e condição, em códigos curtos porque são milhares de linhas. A app tem as palavras. */
 const TIPO = { Suplemento: 'S', Tópico: 'T', Terapia: 'R', Medicamento: 'M', Outra: 'O' },
-  FASE = { Aprovado: 'A', 'Fase III': '3', 'Fase II': '2', 'Fase I': '1', 'Pré-clínico': 'P', 'Só em células': 'C', 'Ensaio sem fase': 'E', 'Sem fase indicada': '' },
+  FASE = {
+    Aprovado: 'A',
+    'Fase III': '3',
+    'Fase II': '2',
+    'Fase I': '1',
+    'Pré-clínico': 'P',
+    'Só em células': 'C',
+    'Ensaio sem fase': 'E',
+    'Sem fase indicada': '',
+  },
   RESULTADO = {
     Funcionou: 'sim',
     'Não funcionou': 'nao',
@@ -404,16 +413,25 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
   /* S: [[substância, tipo]]. G: gene -> [[substância, fase, sentido, avisos, ChEMBL]], medicamentos com esse alvo e a fase mais alta em qualquer doença.
      B: gene -> [[substância, fase, avisos, ChEMBL]], substâncias que só se sabe que se ligam à proteína em laboratório. Vão à parte para nunca passarem por medicamentos feitos para o gene.
      C: condição -> [[substância, fase, resultado, sentido, avisos, grau, PMID ou ChEMBL, porquê, resumo, notas]]. Avisos: 1 segurança grave, 2 retirado do mercado, 3 os dois.
+     Cada substância aparece uma vez em cada gaveta da app: os outros estudos dela vão nas notas do melhor. Uma mistura aparece em cada componente, com aviso.
      As ligações às listas de suplementos, tópicos e tratamentos de quem escreve as bases nunca se leem. */
   const MX = { S: [], G: {}, B: {}, C: {} },
     iS = {},
     PQ = [];
+  /* o ChEMBL publica os nomes em maiúsculas; os códigos de laboratório ficam como estão */
+  const nomeDe = x => {
+    const n = String(x['Substância'] || '').trim();
+    return /^[A-Z][A-Z ,'()-]{4,}$/.test(n) ? n[0] + n.slice(1).toLowerCase() : n;
+  };
+  const entrada = agrupa((d.mexe || []).map(x => ({ s: nomeDe(x), t: String(x['Tipo'] || ''), pm: /pubmed/.test(x['Link']) })).filter(x => x.s)),
+    /* por linha: a chave da substância, e o nome que ela tinha na fonte com o que é preciso avisar */
+    info = new Map();
+  let nMexe = 0;
   const vistos = new Set(),
     porNome = Object.fromEntries(Object.entries(NC).map(([c, o]) => [o.n, c]));
   for (const x of d.mexe || []) {
-    /* o ChEMBL publica os nomes em maiúsculas; os códigos de laboratório ficam como estão */
-    const bruto = String(x['Substância'] || '').trim(),
-      nm = TM(/^[A-Z][A-Z ,'()-]{4,}$/.test(bruto) ? bruto[0] + bruto.slice(1).toLowerCase() : bruto),
+    const bruto = nomeDe(x),
+      nm = TM(bruto),
       tipo = TIPO[x['Tipo']] || 'O',
       /* há genes com duas linhas na base, e fichas repetidas que se juntaram: nesse caso vale o nome */
       c = co[hexa(lst(x['Condição'])[0] || '')] || porNome[TM(x['Nome da condição'])],
@@ -421,10 +439,20 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       fase = FASE[x['Fase']],
       res = RESULTADO[x['Resultado']],
       sent = SENTIDO[x['Sentido']],
-      id = String(x['Link'] || '').match(/^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,9})|(?:platform\.opentargets\.org\/drug|www\.ebi\.ac\.uk\/chembl\/compound_report_card)\/(CHEMBL\d+))\/?$/),
+      id = String(x['Link'] || '').match(
+        /^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,9})|(?:platform\.opentargets\.org\/drug|www\.ebi\.ac\.uk\/chembl\/compound_report_card)\/(CHEMBL\d+))\/?$/,
+      ),
       avisos = lst(x['Avisos']),
       av = (avisos.includes('Aviso de segurança grave') ? 1 : 0) + (avisos.includes('Retirado do mercado') ? 2 : 0);
-    const falta = !nm ? 'falta a substância' : !c && !g ? 'falta o gene ou a condição, ou está retirado' : fase == null || !res || !sent ? 'a fase, o resultado ou o sentido não são dos conhecidos' : !id ? 'falta o link do estudo ou do registo' : '';
+    const falta = !nm
+      ? 'falta a substância'
+      : !c && !g
+        ? 'falta o gene ou a condição, ou está retirado'
+        : fase == null || !res || !sent
+          ? 'a fase, o resultado ou o sentido não são dos conhecidos'
+          : !id
+            ? 'falta o link do estudo ou do registo'
+            : '';
     if (falta) {
       fora.push([TM(x['Ligação']) || '(sem nome)', falta]);
       continue;
@@ -433,63 +461,128 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       chave = [nm, tipo, g || '', c || '', ref].join('|');
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    const s = (iS[tipo + nm] ??= MX.S.push([nm, tipo]) - 1);
-    if (g && x['Fonte'] === 'ChEMBL') (MX.B[g] ??= []).push([s, fase, av, ref]);
-    else if (g) (MX.G[g] ??= []).push([s, fase, sent, av, ref]);
-    else {
-      const pq = lst(x['Porquê este grau']).map(p => {
-        const t = TM(p);
-        if (!PQ.includes(t)) PQ.push(t);
-        return PQ.indexOf(t);
-      });
-      /* dos registos, a app só mostra a doença quando é parecida e a razão quando o ensaio parou: o resto era peso */
-      const registo = !id[1],
-        aprox = PQ.some((t, i) => pq.includes(i) && t.startsWith('Correspondência'));
-      (MX.C[c] ??= []).push([s, fase, res, sent, av, GRAU[x['Evidência']] || 'mf', ref, pq, registo && !aprox ? '' : TM(x['Resumo']), (registo && res !== 'parou') || /: undefined$/.test(x['Notas']) ? '' : TM(x['Notas'])]);
+    nMexe++;
+    const { de, junto } = entrada(bruto, String(x['Tipo'] || '')),
+      indice = n => (iS[tipo + n] ??= MX.S.push([TM(n), tipo]) - 1),
+      guarda = (T, k, r, e) => {
+        info.set(r, { k: e.k, junto, nota: '' });
+        (T[k] ??= []).push(r);
+        return r;
+      };
+    if (g) {
+      for (const e of de)
+        guarda(x['Fonte'] === 'ChEMBL' ? MX.B : MX.G, g, x['Fonte'] === 'ChEMBL' ? [indice(e.n), fase, av, ref] : [indice(e.n), fase, sent, av, ref], e);
+      continue;
+    }
+    const pq = lst(x['Porquê este grau']).map(p => {
+      const t = TM(p);
+      if (!PQ.includes(t)) PQ.push(t);
+      return PQ.indexOf(t);
+    });
+    /* dos registos, a app só mostra a doença quando é parecida e a razão quando o ensaio parou: o resto era peso */
+    const registo = !id[1],
+      aprox = PQ.some((t, i) => pq.includes(i) && t.startsWith('Correspondência'));
+    for (const e of de) {
+      const r = guarda(
+        MX.C,
+        c,
+        [
+          indice(e.n),
+          fase,
+          res,
+          sent,
+          av,
+          GRAU[x['Evidência']] || 'mf',
+          ref,
+          pq,
+          registo && !aprox ? '' : TM(x['Resumo']),
+          (registo && res !== 'parou') || /: undefined$/.test(x['Notas']) ? '' : TM(x['Notas']),
+        ],
+        e,
+      );
+      if (registo || simples(bruto) === simples(e.n)) continue;
+      const outros = de.filter(o => o !== e).map(o => o.n);
+      info.get(r).nota = [
+        `No estudo: ${nm}.`,
+        junto &&
+          (outros.length
+            ? `Estudado junto com ${TM(outros.join(', '))}: o resultado é do conjunto.`
+            : 'Estudado junto com outra coisa: o resultado é do conjunto.'),
+        tipo !== 'R' && tipo !== 'O' && circunstancia(bruto),
+      ]
+        .filter(Boolean)
+        .join(' ');
     }
   }
   MX.PQ = PQ;
   const ORD = 'A321EPC',
     alta = f => (f ? ORD.indexOf(f) : 9),
-    nomeS = r => MX.S[r[0]][0];
-  /* Os sais da mesma substância contam uma vez: fica a linha da fase mais alta, com o nome sem o sal. `av`: onde estão os avisos. */
-  const junta = (L, av) => {
-    const por = {};
-    for (const r of L) (por[semSal(nomeS(r)).toLowerCase()] ??= []).push(r);
-    return Object.values(por).map(l => {
-      if (l.length == 1) return l[0];
-      l.sort((a, b) => alta(a[1]) - alta(b[1]) || nomeS(a).length - nomeS(b).length);
-      const t = MX.S[l[0][0]][1],
-        n = semSal(nomeS(l[0])),
-        m = [...l[0]];
-      m[0] = iS[t + n] ??= MX.S.push([n, t]) - 1;
-      m[av] = l.reduce((a, r) => a | r[av], 0);
-      return m;
+    grau = r => 'F M f mf'.split(' ').indexOf(r[5]),
+    deK = (L, mais = () => '') => Object.values(Object.groupBy(L, r => info.get(r).k + mais(r)));
+  /* nos genes e nos registos fica a linha da fase mais alta. `av`: onde estão os avisos. */
+  const junta = (L, av) =>
+    deK(L).map(l => {
+      l.sort((a, b) => alta(a[1]) - alta(b[1]));
+      l[0][av] = l.reduce((a, r) => a | r[av], 0);
+      return l[0];
     });
-  };
   for (const g in MX.G) MX.G[g] = junta(MX.G[g], 3);
   for (const g in MX.B) {
     /* se já se sabe o mecanismo, a medição de laboratório não acrescenta nada */
-    const ja = new Set((MX.G[g] || []).map(r => semSal(nomeS(r)).toLowerCase()));
-    MX.B[g] = junta(MX.B[g], 2).filter(r => !ja.has(semSal(nomeS(r)).toLowerCase()));
+    const ja = new Set((MX.G[g] || []).map(r => info.get(r).k));
+    MX.B[g] = junta(MX.B[g], 2).filter(r => !ja.has(info.get(r).k));
     if (!MX.B[g].length) delete MX.B[g];
   }
+  /* as mesmas quatro gavetas da app */
+  const gaveta = r => (r[2] == 'mal' || r[3] == 'p' ? 'mal' : r[2] == 'sim' ? 'sim' : r[2] == 'nao' || r[2] == 'parou' ? 'nao' : 'duvida'),
+    RES = {
+      sim: 'deu resultado',
+      nao: 'não funcionou',
+      curso: 'em curso',
+      parou: 'ensaio parado',
+      sem: 'sem resultado publicado',
+      outra: 'aprovado noutra doença',
+      mal: 'faz mal',
+      incerto: 'resultado incerto',
+      assoc: 'só associação observada',
+    },
+    FASES = { A: 'aprovado', 3: 'fase III', 2: 'fase II', 1: 'fase I', E: 'ensaio sem fase', P: 'pré-clínico', C: 'só em células' },
+    GRAUS = { F: 'forte', M: 'moderada', f: 'fraca', mf: 'muito fraca' };
   for (const c in MX.C) {
-    const L = MX.C[c],
-      E = L.filter(r => typeof r[6] == 'number'),
-      por = {};
-    for (const r of E) (por[raiz(nomeS(r))] ??= []).push(r);
-    /* quando há um estudo lido da mesma substância, o registo de ensaios vai dentro dele: [fase, resultado, avisos, ChEMBL] */
-    MX.C[c] = [
-      ...E,
-      ...junta(L.filter(r => typeof r[6] != 'number'), 4).filter(r => {
-        const l = por[raiz(nomeS(r))];
-        if (!l) return true;
-        const e = l.toSorted((a, b) => 'F M f mf'.split(' ').indexOf(a[5]) - 'F M f mf'.split(' ').indexOf(b[5]))[0];
-        if (!e[10] || alta(r[1]) < alta(e[10][0])) e[10] = [r[1], r[2], r[4], r[6]];
-        return false;
-      }),
-    ];
+    const E = MX.C[c].filter(r => typeof r[6] == 'number'),
+      ordem = (a, b) => info.get(a).junto - info.get(b).junto || grau(a) - grau(b),
+      cartoes = deK(E, r => '|' + gaveta(r)).map(l => l.sort(ordem)),
+      por = Object.groupBy(
+        cartoes.map(l => l[0]),
+        r => info.get(r).k,
+      ),
+      soltos = junta(
+        MX.C[c].filter(r => typeof r[6] != 'number'),
+        4,
+      ).filter(r => {
+        /* quando há um estudo lido da mesma substância, o registo de ensaios vai dentro dele: [fase, resultado, avisos, ChEMBL] */
+        const e = por[info.get(r).k]?.toSorted(ordem)[0];
+        if (e) e[10] = [r[1], r[2], r[4], r[6]];
+        return !e;
+      });
+    for (const [r, ...mais] of cartoes) {
+      const n = info.get(r).nota,
+        resumo = r[8];
+      r[8] = [
+        n && `<i>${n}</i>`,
+        resumo,
+        mais.length && `<b>Há mais ${mais.length == 1 ? '1 estudo' : mais.length + ' estudos'}, em “Mais sobre o estudo”.</b>`,
+      ]
+        .filter(Boolean)
+        .join('<br>');
+      const outros = mais.map(
+        m =>
+          `<b>${info.get(m).nota || MX.S[m[0]][0] + '.'}</b> ${m[8]}<br><small>${[FASES[m[1]], RES[m[2]]].filter(Boolean).join(', ')}. Evidência ${GRAUS[m[5]]}. <a href="https://pubmed.ncbi.nlm.nih.gov/${m[6]}/" target="_blank" rel="noopener">Ver estudo</a></small>`,
+      );
+      r[9] = [r[9], ...outros].filter(Boolean).join('<br><br>');
+      r[4] = mais.reduce((a, m) => a | m[4], r[4]);
+    }
+    MX.C[c] = [...cartoes.map(l => l[0]), ...soltos];
   }
   /* só ficam as substâncias que alguma linha usa */
   const linhasMX = [MX.G, MX.B, MX.C].flatMap(o => Object.values(o).flat()),
@@ -500,7 +593,6 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
     if (!novo.has(r[0])) novo.set(r[0], MX.S.push(S0[r[0]]) - 1);
     r[0] = novo.get(r[0]);
   }
-  const nMexe = linhasMX.length;
   const EV = {};
   for (const f of Object.values(fo)) {
     if (!f.pm) continue;
@@ -524,7 +616,7 @@ export function monta(d, { pesos = {}, antes = null, evidencia = {}, variacao = 
       pontuacoes: Object.keys(NPG).length,
       correlacoes: NCO.length,
       vizinhos: Object.keys(NVZ).length,
-      ...(nMexe && { mexe: nMexe, mexeSubstancias: MX.S.length }),
+      ...(nMexe && { mexe: nMexe, mexeSubstancias: new Set(MX.S.map(s => s[0].toLowerCase())).size }),
     },
     C: NC,
     A: NA,
