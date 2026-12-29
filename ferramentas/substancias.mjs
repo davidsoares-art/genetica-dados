@@ -591,26 +591,49 @@ const agrupa = linhas => {
   };
 };
 
+const GRAVIDEZ = 'Vale para a gravidez, e não para outras situações.',
+  CRIANCAS = 'Vale para bebés ou crianças.';
 const QUANDO = [
-  [/niveis|no sangue|elevad[ao]s?|\bserico/, 'Mediu-se o nível no sangue. Não é o efeito de tomar.'],
-  [/gravid|matern|gestac|pre-natal/, 'Vale para a gravidez, e não para outras situações.'],
-  [/amament|aleitamento/, 'Vale para a amamentação.'],
-  [/recem-nascido|prematur|lactente|crianca|infancia/, 'Vale para bebés ou crianças.'],
   [
-    /intraven|endoven|intramusc|injet|injec|perfusao|parenter|subcutane|intra-?(artic|lesion|tecal|vitre|vesic|derm|tim|disc|ocul)|epidural/,
+    /nivel serico|niveis (sericos|altos|baixos|no sangue|circulantes)|no sangue|niveis circulantes|homocisteina elevada/,
+    'Mediu-se o nível no sangue. Não é o efeito de tomar.',
+  ],
+  [/\bgravid|(?<!aleitamento |leite )\bmatern|gestac|pre-natal/, GRAVIDEZ],
+  [/amamentacao/, 'Vale para a amamentação.'],
+  [/recem-nascid|prematur|lactente|crianca|infancia/, CRIANCAS],
+  [/\b(antes|depois|apos|durante) .*(cirurg|anestes)|(peri|pre-|pos-)operatori/, 'À volta de uma cirurgia.'],
+];
+const VIAS = [
+  [
+    /\b(intraven|endoven|intramusc|injet|injec|parenter|subcutane|intra-?(artic|lesion|tecal|vitre|derm|timp|disc)|epidural)|em perfusao/,
     'Dado por injeção ou perfusão, e não pela boca.',
   ],
-  [/topic|creme|\bgel\b|pomada|locao|colirio|champo|adesivo|transderm/, 'Usado na pele, no olho ou noutro sítio do corpo, e não pela boca.'],
-  [/inalad|nasal|nebuliz/, 'Inalado ou posto no nariz, e não pela boca.'],
-  [/^(?!.*(extrato|capsula|comprimido|suplement|catequina|polifeno)).*(aliment|dieta|consumo habitual|\bcha\b)/, 'Vem da alimentação, e não de um suplemento.'],
-  [/cirurg|operatori|anestes/, 'À volta de uma cirurgia.'],
+  [/\bintravesical/, 'Posto dentro da bexiga, e não pela boca.'],
+  [/\b(inalad|nasa(l|is)|intranasa(l|is)|nebuliz)/, 'Inalado ou posto no nariz, e não pela boca.'],
+  [/\b(topic[oa]|creme|gel\b|geis|pomada|locao|colirio|adesivos?|transdermic)/, 'Usado na pele, no olho ou noutro sítio do corpo, e não pela boca.'],
 ];
-/** Em que circunstância foi estudada, quando o nome na fonte o diz. */
+/* num aparelho, numa cirurgia ou num laser não faz sentido dizer que não é pela boca */
+const APARELHO =
+  /xpreshan|lente|laser|ablacao|lavagem|irrigac|canula|fototerapia|fotodinamica|hipotermia|arrefec|transplante|plasma rico|celulas|preench|implant|selante|acupont|hemostatic|mesoterapia|cateter/;
+const COMIDA = /chavenas|ml por dia|\b(na|da) alimentacao|consumo habitual|\balimentar(es)?$/,
+  NAO_COMIDA =
+    /oleo de peixe ou|extrato|capsula|comprimido|suplement|catequina|polifeno|^(dieta|padrao|jejum|restric|interven|aconselh|educac|programa|terapia|auto|biblio|melhor|gordura)|perturbac|desejo/;
+/** Em que circunstância foi estudada, quando o nome na fonte o diz sem dúvida. */
 const circunstancia = nome => {
-  const s = simples(nome);
-  return QUANDO.filter(([r]) => r.test(s))
-    .slice(0, 2)
-    .map(x => x[1])
-    .join(' ');
+  const s = simples(nome),
+    r = QUANDO.filter(([x]) => x.test(s)).map(x => x[1]);
+  /* só conta a via da primeira substância: em "vareniclina com adesivo de nicotina", o adesivo é da outra, e "após anestesia intravenosa" diz só quando */
+  const p = s.split(/[ (](?:com|associad[oa]|junto|juntamente|em conjunto|antes|depois|apos|durante) /)[0],
+    vias = VIAS.filter(([x]) => x.test(p)).map(x => x[1]);
+  /* duas vias diferentes, ou a boca pelo meio, já não dizem nada de certo; no nariz também se pode dizer "tópico" */
+  if (
+    !APARELHO.test(s) &&
+    !/\b(oral|orais|boca|retal|supositorio|comprimido|pastilha|colutorio|aftas|deglut|gengiv|subgengiv|dentari)/.test(s) &&
+    (vias.length === 1 || (vias.length === 2 && vias[0].startsWith('Inalado')))
+  )
+    r.push(vias[0]);
+  if (COMIDA.test(s) && !NAO_COMIDA.test(s)) r.push('Vem da alimentação, e não de um suplemento.');
+  if (r.includes(GRAVIDEZ) && r.includes(CRIANCAS)) r.splice(0, r.length, 'Vale para a gravidez e para bebés ou crianças.');
+  return r.slice(0, 2).join(' ');
 };
 export { agrupa, circunstancia, simples };

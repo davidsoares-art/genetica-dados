@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { limpa, monta, recusa } from '../ferramentas/monta.mjs';
-import { agrupa } from '../ferramentas/substancias.mjs';
+import { agrupa, circunstancia } from '../ferramentas/substancias.mjs';
 import { estima, pessoas } from '../ferramentas/variacao.mjs';
 
 const P = n => String(n).padStart(32, '0'), tsv = Array.from({ length: 60 }, (_, i) => `rs${i + 1}\tA\tG\t0.${10 + i}\t0.4`).join('\n');
@@ -63,6 +63,11 @@ test('uma mistura aparece em cada componente, com aviso, e vários estudos da me
   assert.match(L[0][10], /gravidez &#60;b&#62;.*Vale para a gravidez/);
   assert.match(L[1][9], /Estudado junto com Cálcio/);
   assert.equal(p.contagens.mexe, 4);
+});
+test('a circunstância só se diz quando o nome não deixa dúvida', () => {
+  const diz = { 'Cálcio na gravidez': /gravidez, e não/, 'Vitamina D (prevenção primária na gravidez e na infância)': /^Vale para a gravidez e para bebés ou crianças\.$/, 'Selénio (nível no sangue)': /nível no sangue/, 'Corticosteroides tópicos intranasais': /^Inalado/, 'BCG intravesical': /bexiga/, 'Ómega-3 alimentar': /alimentação/ };
+  for (const n in diz) assert.match(circunstancia(n), diz[n], n);
+  for (const n of ['Extrato de chá verde', 'Polifenóis de chá verde em cápsulas', 'Magnésio (suplemento alimentar)', 'Curcumina (oral e tópica)', 'Implante de lente intraocular', 'Testosterona (gel, penso, comprimidos ou injeção)', 'Progesterona micronizada (com estrogénio transdérmico)', 'Aplicação local de gelo', 'Fluticasona inalada e deglutida']) assert.equal(circunstancia(n), '', n);
 });
 test('desvio-padrão: sai dos valores de p e só vale para o estudo de onde veio', async () => {
   /* 10 000 pessoas, frequência 0,5, característica com desvio-padrão 4: um efeito de 0,4 dá z perto de 7,1 e p perto de 1e-12 */
